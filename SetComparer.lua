@@ -326,6 +326,15 @@ local function SnapshotSets()
 			db[setID], changed = nil, true
 		end
 	end
+	-- Deleted sets: forget they were unticked, since the client reuses set IDs and a
+	-- new set must start ticked. Skipped if the set list hasn't loaded yet (empty list
+	-- while the client still reports sets), so a slow login can't wipe the choices.
+	local hidden = SetComparerCharDB.hiddenSets
+	if hidden and (next(exists) or C_EquipmentSet.GetNumEquipmentSets() == 0) then
+		for setID in pairs(hidden) do
+			if not exists[setID] then hidden[setID] = nil end
+		end
+	end
 	if changed then SetComparer.RefreshCompare() end
 	return changed
 end

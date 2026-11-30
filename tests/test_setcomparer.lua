@@ -1240,5 +1240,43 @@ f = setTooltipFrames()[1]
 check("59 compact off: full frame again", SetComparerDB.compactFrames == false and f and f.content == "link:" .. ENCH200B, f and f.content)
 bankReadable = true
 
+-- 60. Deleted set's unticked state is forgotten, so a new set reusing its ID starts ticked
+savedReset()
+equipped[5] = 100
+bags["0:3"] = 200; bags["0:4"] = 400
+sets = {
+	{ id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0, 3) } },
+	{ id = 2, name = "PvP", ids = { [5] = 400 }, locs = { [5] = LOC_BAG(0, 4) } },
+}
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+SC.SetSetCompared(2, false)
+check("60 PvP unticked", SetComparerCharDB.hiddenSets[2] == true)
+-- set list not loaded yet at login: the unticked state must survive
+local realIDs = C_EquipmentSet.GetEquipmentSetIDs
+C_EquipmentSet.GetEquipmentSetIDs = function() return {} end
+fire("PLAYER_LOGIN"); flushTimers()
+C_EquipmentSet.GetEquipmentSetIDs = realIDs
+check("60 empty set list while sets exist: kept", SetComparerCharDB.hiddenSets[2] == true)
+-- still-existing unticked set is kept
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+check("60 existing unticked set kept", SetComparerCharDB.hiddenSets[2] == true)
+-- delete PvP, then save a new set that gets ID 2
+table.remove(sets, 2)
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+check("60 deleted set's unticked state forgotten", SetComparerCharDB.hiddenSets[2] == nil)
+sets[2] = { id = 2, name = "Healer", ids = { [5] = 400 }, locs = { [5] = LOC_BAG(0, 4) } }
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+openPanel()
+local healerCheck = checkByLabel("Healer")
+check("60 new set reusing the ID starts ticked", healerCheck and healerCheck:GetChecked() == true)
+hover(300)
+s = setTooltipFrames()
+check("60 new set is compared", #s == 2, describe(s))
+-- deleting every set clears the list too
+sets = {}
+SC.SetSetCompared(1, false)
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+check("60 all sets deleted: nothing unticked left", next(SetComparerCharDB.hiddenSets) == nil)
+
 io.write(("\n%d passed, %d failed\n"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
