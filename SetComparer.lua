@@ -481,7 +481,13 @@ local function Update(owner)
 					for _, s in ipairs(slots) do
 						if item.slot == s then skip = true end
 					end
-				elseif item.kind == "id" or item.kind == "saved" then
+				elseif item.kind == "saved" then
+					-- Only the exact copy (same enchant/suffix): a different copy of the
+					-- same item worn in that slot is still worth comparing
+					for _, s in ipairs(slots) do
+						if GetInventoryItemLink("player", s) == item.link then skip = true end
+					end
+				elseif item.kind == "id" then
 					for _, s in ipairs(slots) do
 						if GetInventoryItemID("player", s) == item.itemID then skip = true end
 					end

@@ -1122,14 +1122,28 @@ sets[1].ids[5] = 200
 fire("PLAYERBANKSLOTS_CHANGED"); flushTimers()
 check("51 PLAYERBANKSLOTS_CHANGED snapshots", saved(2, 5) and saved(2, 5).link == ENCH200)
 
--- 52. Saved item with the same ID as the item worn in a compared slot: skipped
+-- 52. Saved item vs the item worn in a compared slot: skipped only if it's the exact same copy
 savedReset()
-equipped[5] = 200
+equipped[5] = ENCH200
 sets = { { id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BANK_TAB(2, 6) } } }
 SetComparerCharDB.savedItems[1] = { [5] = { link = ENCH200, seen = now } }
 bankReadable = false
 SC.RefreshCompare(); hover(300)
-check("52 saved copy of the worn item skipped", #setTooltipFrames() == 0, describe(setTooltipFrames()))
+check("52 saved copy identical to the worn item skipped", #setTooltipFrames() == 0, describe(setTooltipFrames()))
+-- wearing a differently enchanted copy of the same item: the set's bank copy is still shown
+equipped[5] = ENCH200B
+SC.RefreshCompare(); hover(300)
+s = setTooltipFrames()
+check("52 different copy worn: saved copy shown", #s == 1 and s[1].content == "link:" .. ENCH200, describe(s))
+-- same item ID, plain worn copy vs enchanted saved copy: also shown
+equipped[5] = 200
+SC.RefreshCompare(); hover(300)
+s = setTooltipFrames()
+check("52 plain worn copy: enchanted saved copy shown", #s == 1 and s[1].content == "link:" .. ENCH200, describe(s))
+-- never-seen (id) item keeps the item-ID check: nothing better to compare with
+SetComparerCharDB.savedItems = {}
+SC.RefreshCompare(); hover(300)
+check("52 id item with the worn item's ID still skipped", #setTooltipFrames() == 0, describe(setTooltipFrames()))
 
 -- 53. Same copy readable in one set and only saved for another: merged, shown live
 savedReset()
