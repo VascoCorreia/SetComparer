@@ -11,9 +11,7 @@ local LinkItemID = SetComparer.LinkItemID
 local LOC_EMPTY, LOC_IGNORED, LOC_MISSING = 0, 1, -1
 local NUM_CHARACTER_BANK_TABS = 6
 
----------------------------------------------------------------------------
 -- Container helpers (C_Container with fallbacks to the old globals)
----------------------------------------------------------------------------
 
 local function NumSlots(bag)
 	if C_Container and C_Container.GetContainerNumSlots then
@@ -79,9 +77,7 @@ local function FreeSlots(containers)
 	return free
 end
 
----------------------------------------------------------------------------
 -- Finding a set's items in the bank or in your bags
----------------------------------------------------------------------------
 
 -- source is "bank" or "bags". Returns a list of { bag, slot, itemID } for every
 -- item of the set found there. Each container position is used at most once.
@@ -135,9 +131,7 @@ end
 function SetComparer.FindSetItemsInBank(setID) return FindSetItems(setID, "bank") end
 function SetComparer.FindSetItemsInBags(setID) return FindSetItems(setID, "bags") end
 
----------------------------------------------------------------------------
 -- Moving items
----------------------------------------------------------------------------
 
 local bankOpen = false
 
@@ -184,9 +178,7 @@ end
 function SetComparer.TakeSetFromBank(setID) return MoveSet(setID, "bank") end
 function SetComparer.PutSetInBank(setID) return MoveSet(setID, "bags") end
 
----------------------------------------------------------------------------
 -- Equipment Manager row buttons
----------------------------------------------------------------------------
 
 -- Listed right to left: the first button sits just left of the equipped checkmark,
 -- each following button sits left of the previous one.
@@ -326,9 +318,7 @@ local function HookEquipmentManager()
 	pane:HookScript("OnShow", DecorateAllRows)
 end
 
----------------------------------------------------------------------------
 -- Events
----------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
 for _, ev in ipairs({

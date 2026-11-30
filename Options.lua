@@ -14,9 +14,7 @@ local subtitle = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 subtitle:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
 subtitle:SetText("Compare items against your saved equipment sets, and move sets to and from the bank.")
 
----------------------------------------------------------------------------
 -- Checkbox helper
----------------------------------------------------------------------------
 
 local function CreateCheck(label, tooltip, onClick)
 	local cb = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
@@ -47,9 +45,7 @@ local function SetCheckEnabled(cb, enabled)
 	end
 end
 
----------------------------------------------------------------------------
 -- Settings
----------------------------------------------------------------------------
 
 local compareCheck = CreateCheck("Show set comparison frames",
 	"When you shift-hover an item, show the matching item from each of your equipment sets next to the default comparison.",
@@ -89,9 +85,7 @@ local setsNote = panel:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall"
 setsNote:SetPoint("TOPLEFT", setsHeader, "BOTTOMLEFT", 0, -4)
 setsNote:SetJustifyH("LEFT")
 
----------------------------------------------------------------------------
 -- One checkbox per saved set (rebuilt whenever the panel is shown or sets change)
----------------------------------------------------------------------------
 
 local setChecks = {}
 
@@ -149,9 +143,7 @@ events:SetScript("OnEvent", function()
 	if panel:IsShown() then RefreshSetList() end
 end)
 
----------------------------------------------------------------------------
 -- Register with the game's options window
----------------------------------------------------------------------------
 
 local category
 if Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory then

@@ -2,9 +2,7 @@
 -- Usage: lua test_setcomparer.lua SetComparer.lua SetBank.lua   (files in .toc order)
 assert(arg[1], "pass addon file paths in .toc order")
 
----------------------------------------------------------------------------
 -- Mock API
----------------------------------------------------------------------------
 bit = {
 	band = function(a, b) return a & b end,
 	rshift = function(a, n) return a >> n end,
@@ -301,9 +299,7 @@ function hooksecurefunc(a, b, c)
 	end
 end
 
----------------------------------------------------------------------------
 -- Load addon
----------------------------------------------------------------------------
 local created = {}
 local baseCreate = CreateFrame
 function CreateFrame(...) local f = baseCreate(...); created[#created + 1] = f; return f end
@@ -323,9 +319,7 @@ fire("ADDON_LOADED", "SetComparer")
 fire("PLAYER_LOGIN")
 assert(SetComparerDB and SetComparerDB.enabled == true, "DB init")
 
----------------------------------------------------------------------------
 -- Test utilities
----------------------------------------------------------------------------
 local passed, failed = 0, 0
 local function check(name, cond, detail)
 	if cond then passed = passed + 1; print_ok = true; io.write("PASS  ", name, "\n")
@@ -365,9 +359,7 @@ local function hover(id)
 	GameTooltip_ShowCompareItem(GameTooltip)
 end
 
----------------------------------------------------------------------------
 -- Scenarios
----------------------------------------------------------------------------
 
 -- 1. Worn set skipped, bag set shown, positioned left of the Equipped frame
 reset()
@@ -551,9 +543,7 @@ hover(300)
 s = setTooltipFrames()
 check("15 bank tab 2 slot 6 resolves to container 7", #s == 1 and s[1].content == "bag:7:6", describe(s))
 
----------------------------------------------------------------------------
 -- Bank button (SetBank.lua)
----------------------------------------------------------------------------
 local SC = addonTable
 local function bankReset()
 	reset()
@@ -784,9 +774,7 @@ check("31 no debug output", #printed == 0, table.concat(printed, " / "))
 check("31 no DebugRows function", SC.DebugRows == nil)
 check("31 does not toggle the addon", SetComparerDB.enabled == true)
 
----------------------------------------------------------------------------
 -- Options panel (Options.lua)
----------------------------------------------------------------------------
 local panel = SC.OptionsPanel
 -- find the panel's check buttons by label
 local function panelChecks()
@@ -876,9 +864,7 @@ check("36 stay hidden when rows refresh", not rowE.scBankBtn:IsShown())
 bankCb:ToggleClick()
 check("36 buttons back", rowE.scBankBtn:IsShown() and rowE.scDepositBtn:IsShown())
 
----------------------------------------------------------------------------
 -- Stat changes on set frames
----------------------------------------------------------------------------
 local function indexOf(lines, text)
 	for i, l in ipairs(lines or {}) do if l == text then return i end end
 end
@@ -977,9 +963,7 @@ check("42 greyed out when comparison off", statsCb:IsEnabled() == false and stat
 compareCb:ToggleClick()
 check("42 enabled again", statsCb:IsEnabled() == true)
 
----------------------------------------------------------------------------
 -- Saved item links (exact copy shown when the item is out of reach)
----------------------------------------------------------------------------
 local ENCH200 = "|cff1eff00|Hitem:200:1503::::|h[Item 200]|h|r"
 local ENCH200B = "|cff1eff00|Hitem:200:1887::::|h[Item 200]|h|r"
 local ENCH400 = "|cff1eff00|Hitem:400:929::::|h[Item 400]|h|r"
@@ -1173,9 +1157,7 @@ C_Timer = realTimer
 check("54 SnapshotSets exposed, returns false when nothing changed", SC.SnapshotSets() == false)
 bankReadable = true
 
----------------------------------------------------------------------------
 -- Compact set frames (only the item name and stat changes)
----------------------------------------------------------------------------
 local function joined(tt) return tt and table.concat(tt.lines, " / ") end
 
 -- 55. Checkbox turns compact on; bag item frame is just name + deltas, set tab kept

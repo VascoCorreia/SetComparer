@@ -6,9 +6,7 @@ local ADDON_NAME, SetComparer = ...
 
 local band, rshift, lshift = bit.band, bit.rshift, bit.lshift
 
----------------------------------------------------------------------------
 -- Static data
----------------------------------------------------------------------------
 
 local SLOTS_BY_EQUIPLOC = {
 	INVTYPE_HEAD = { 1 },
@@ -54,9 +52,7 @@ local BAG_BIT_OFFSET = ITEM_INVENTORY_BAG_BIT_OFFSET or 8
 local BANK_BAG_OFFSET = ITEM_INVENTORY_BANK_BAG_OFFSET or 5
 local LOC_MASK = 0x000FFFFF
 
----------------------------------------------------------------------------
 -- Helpers
----------------------------------------------------------------------------
 
 local function GetInstantInfo(item)
 	if C_Item and C_Item.GetItemInfoInstant then
@@ -142,9 +138,7 @@ local function ResolveSetItem(setID, invSlot)
 	return nil
 end
 
----------------------------------------------------------------------------
 -- Tooltip pool
----------------------------------------------------------------------------
 
 local pool = {}       -- our tooltips, in creation order
 local isOurs = {}     -- [frame] = true
@@ -194,9 +188,7 @@ local function HideAll()
 	needsInfoRefresh = nil
 end
 
----------------------------------------------------------------------------
 -- Layout: chain set tooltips beside the existing compare tooltips
----------------------------------------------------------------------------
 
 local function ScreenLeft(f) return f:GetLeft() * f:GetEffectiveScale() end
 local function ScreenRight(f) return f:GetRight() * f:GetEffectiveScale() end
@@ -249,9 +241,7 @@ local function Layout(owner, tooltips)
 	end
 end
 
----------------------------------------------------------------------------
 -- Main update
----------------------------------------------------------------------------
 
 local dataVersion = 0
 
@@ -287,10 +277,8 @@ function SetComparer.SetCompactEnabled(enabled)
 	SetComparer.RefreshCompare()
 end
 
----------------------------------------------------------------------------
 -- Saved item links: remember each set item's exact copy (enchant, suffix, gems)
 -- while it is readable, so it can still be shown once it is out of reach (bank closed)
----------------------------------------------------------------------------
 
 -- SetComparerCharDB.savedItems[setID][invSlot] = { link = "<item link>", seen = time() }
 local function SnapshotSets()
@@ -357,9 +345,7 @@ local function ScheduleSnapshot()
 end
 
 
----------------------------------------------------------------------------
 -- Stat changes ("If you replace this item, ...") for set frames
----------------------------------------------------------------------------
 
 -- Same order as the default compare tooltip; anything else follows alphabetically
 local STAT_ORDER = {
@@ -576,9 +562,7 @@ local function Update(owner)
 	activeKey, activeOwner = key, owner
 end
 
----------------------------------------------------------------------------
 -- Hooks
----------------------------------------------------------------------------
 
 local function HookHide(frame)
 	if not frame or hookedFrames[frame] or isOurs[frame] then return end
@@ -612,9 +596,7 @@ if GameTooltip_HideShoppingTooltips then
 	end)
 end
 
----------------------------------------------------------------------------
 -- Events
----------------------------------------------------------------------------
 
 local events = CreateFrame("Frame")
 events:RegisterEvent("ADDON_LOADED")
@@ -674,9 +656,7 @@ events:SetScript("OnEvent", function(_, event, arg1)
 	end
 end)
 
----------------------------------------------------------------------------
 -- Slash command
----------------------------------------------------------------------------
 
 SLASH_SETCOMPARER1 = "/setcompare"
 SlashCmdList.SETCOMPARER = function(msg)
