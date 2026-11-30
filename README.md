@@ -39,3 +39,9 @@ Each set row has two icons, just left of the green "equipped" checkmark:
 
 - Both only work with the bank open. Otherwise you get red **"Bank not open"** error text.
 - Hover an icon to see how many of the set's items it would move.
+
+## Support
+
+If SetComparer is useful to you, you can buy me a coffee:
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/VascoCorreia)
