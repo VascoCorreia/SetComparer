@@ -1,14 +1,14 @@
 # SetComparer
 
-When you shift-hover an item, SetComparer adds a comparison frame for each of your saved Equipment Manager sets. It also puts buttons on each set in the Equipment Manager to move that set's items between your bags and the bank.
+SetComparer adds a comparison frame for each of your saved Equipment Manager sets. It also puts buttons on each set in the Equipment Manager to move that set's items between your bags and the bank.
 
 ## Slash commands
 
 | Command | What it does |
 |---|---|
-| `/setcompare` | Opens the options panel (also under **Esc → Options → AddOns → SetComparer**) |
-| `/setcompare options` | Same as `/setcompare` (`/setcompare config` works too) |
-| `/setcompare toggle` | Turns the set comparison frames on or off without opening the panel |
+| /setcompare | Opens the options panel (also under **Esc → Options → AddOns → SetComparer**) |
+| /setcompare options | Same as /setcompare |
+| /setcompare toggle`| Turns the set comparison frames on or off without opening the panel |
 
 ## Options panel
 
@@ -21,12 +21,6 @@ When you shift-hover an item, SetComparer adds a comparison frame for each of yo
 | **Sets to compare against**: one checkbox per saved set | this character | all ticked |
 
 New sets you save later start ticked.
-
-## Items in the bank
-
-A set frame for an item you can't reach right now (for example, it's in the bank and the bank is closed) still shows your exact copy, with its enchant and random suffix, once the addon has seen that item. Equipping it, having it in your bags, or opening the bank once is enough. These frames don't show durability, and they say "Binds when picked up" instead of "Soulbound".
-
-Items the addon has never seen show the base item with **(item never seen - base stats shown)**.
 
 ## Equipment Manager buttons
 
