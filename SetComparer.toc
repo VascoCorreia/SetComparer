@@ -2,7 +2,7 @@
 ## Title: SetComparer
 ## Notes: Adds comparison tooltips for your saved Equipment Manager sets when shift-hovering an item, and buttons to move a set's items to and from the bank. Options: /setcompare options
 ## Author: Pardaleco
-## Version: 1.0.0
+## Version: 1.0.1
 ## SavedVariables: SetComparerDB
 ## SavedVariablesPerCharacter: SetComparerCharDB
 

@@ -27,6 +27,19 @@ local function NumFreeSlots(bag)
 	return GetContainerNumFreeSlots(bag)
 end
 
+-- Item ID in a container slot, without parsing the link when the client can tell us directly
+local function ContainerItemID(bag, slot)
+	if C_Container and C_Container.GetContainerItemID then
+		return C_Container.GetContainerItemID(bag, slot)
+	end
+	return LinkItemID(GetContainerLink(bag, slot))
+end
+
+-- Number key for a container position (slots stay well below 1000)
+local function PositionKey(bag, slot)
+	return bag * 1000 + slot
+end
+
 local function UseItem(bag, slot)
 	if C_Container and C_Container.UseContainerItem then
 		C_Container.UseContainerItem(bag, slot)
@@ -90,12 +103,37 @@ local function FindSetItems(setID, source)
 	local containers = searchBank and GetBankContainers() or GetBagContainers()
 	local claimedPositions, foundItems = {}, {}
 
-	local function findUnclaimedPosition(itemID)
+	-- Built on first need, by one pass over the containers:
+	-- positionKeysByItemID[itemID] = { positionKey, ... } in container order, then slot order
+	local positionKeysByItemID, bagByPositionKey, slotByPositionKey
+
+	local function indexContainers()
+		positionKeysByItemID, bagByPositionKey, slotByPositionKey = {}, {}, {}
 		for _, bag in ipairs(containers) do
 			for slot = 1, NumSlots(bag) do
-				if not claimedPositions[bag .. ":" .. slot] and LinkItemID(GetContainerLink(bag, slot)) == itemID then
-					return bag, slot
+				local containerItemID = ContainerItemID(bag, slot)
+				if containerItemID then
+					local positionKey = PositionKey(bag, slot)
+					local positionKeys = positionKeysByItemID[containerItemID]
+					if not positionKeys then
+						positionKeys = {}
+						positionKeysByItemID[containerItemID] = positionKeys
+					end
+					positionKeys[#positionKeys + 1] = positionKey
+					bagByPositionKey[positionKey] = bag
+					slotByPositionKey[positionKey] = slot
 				end
+			end
+		end
+	end
+
+	local function findUnclaimedPosition(itemID)
+		if not positionKeysByItemID then indexContainers() end
+		local positionKeys = positionKeysByItemID[itemID]
+		if not positionKeys then return nil end
+		for _, positionKey in ipairs(positionKeys) do
+			if not claimedPositions[positionKey] then
+				return bagByPositionKey[positionKey], slotByPositionKey[positionKey]
 			end
 		end
 	end
@@ -113,15 +151,15 @@ local function FindSetItems(setID, source)
 					isInSource = isBags and not isBank
 				end
 				-- Trust the decoded position only if it really holds this item
-				if isInSource and isBags and not claimedPositions[decodedBag .. ":" .. decodedSlot]
-					and LinkItemID(GetContainerLink(decodedBag, decodedSlot)) == itemID then
+				if isInSource and isBags and not claimedPositions[PositionKey(decodedBag, decodedSlot)]
+					and ContainerItemID(decodedBag, decodedSlot) == itemID then
 					bag, slot = decodedBag, decodedSlot
 				end
 			end
 			if isInSource then
 				if not bag then bag, slot = findUnclaimedPosition(itemID) end
 				if bag then
-					claimedPositions[bag .. ":" .. slot] = true
+					claimedPositions[PositionKey(bag, slot)] = true
 					foundItems[#foundItems + 1] = { bag = bag, slot = slot, itemID = itemID }
 				end
 			end

@@ -8,6 +8,10 @@ bit = {
 	rshift = function(a, n) return a >> n end,
 	lshift = function(a, n) return a << n end,
 }
+function wipe(tableToClear)
+	for key in pairs(tableToClear) do tableToClear[key] = nil end
+	return tableToClear
+end
 
 SCREEN_W = 1920
 local calls = { SetBagItem = 0, SetInventoryItem = 0, SetItemByID = 0, SetHyperlink = 0 }
@@ -1031,10 +1035,34 @@ check("45 deltas from the saved link", texts(statLines(f)) == "-23 Armor, -8 Sta
 local hdr45 = f and indexOf(f.lines, ITEM_DELTA_DESCRIPTION)
 check("45 stat block is the last thing on the frame", hdr45 and lastLine(f) == "-8 Stamina", f and table.concat(f.lines, " / "))
 
--- 46. Uncached saved item redraws on GET_ITEM_INFO_RECEIVED
-local hl = calls.SetHyperlink
+-- 46. GET_ITEM_INFO_RECEIVED redraws only for a displayed item that is still loading
+local hyperlinkCallsBefore = calls.SetHyperlink
 fire("GET_ITEM_INFO_RECEIVED", 200)
-check("46 saved frame redrawn when item info arrives", calls.SetHyperlink == hl + 1, calls.SetHyperlink - hl)
+check("46 already loaded saved item: no redraw", calls.SetHyperlink == hyperlinkCallsBefore, calls.SetHyperlink - hyperlinkCallsBefore)
+
+uncached[200] = true
+SC.RefreshCompare(); hover(300)
+hyperlinkCallsBefore = calls.SetHyperlink
+fire("GET_ITEM_INFO_RECEIVED", 999)
+check("46 unrelated item loaded: no redraw", calls.SetHyperlink == hyperlinkCallsBefore, calls.SetHyperlink - hyperlinkCallsBefore)
+fire("GET_ITEM_INFO_RECEIVED", 200, false)
+check("46 failed load: no redraw", calls.SetHyperlink == hyperlinkCallsBefore, calls.SetHyperlink - hyperlinkCallsBefore)
+
+SC.RefreshCompare(); hover(300)
+hyperlinkCallsBefore = calls.SetHyperlink
+uncached[200] = nil
+fire("GET_ITEM_INFO_RECEIVED", 200)
+check("46 saved frame redrawn when its item info arrives", calls.SetHyperlink == hyperlinkCallsBefore + 1, calls.SetHyperlink - hyperlinkCallsBefore)
+fire("GET_ITEM_INFO_RECEIVED", 200)
+check("46 loaded now: a second event doesn't redraw", calls.SetHyperlink == hyperlinkCallsBefore + 1, calls.SetHyperlink - hyperlinkCallsBefore)
+
+-- The hovered item's stats feed the stat changes: redraw once it loads
+uncached[300] = true
+SC.RefreshCompare(); hover(300)
+hyperlinkCallsBefore = calls.SetHyperlink
+uncached[300] = nil
+fire("GET_ITEM_INFO_RECEIVED", 300)
+check("46 hovered item loaded: redraw", calls.SetHyperlink == hyperlinkCallsBefore + 1, calls.SetHyperlink - hyperlinkCallsBefore)
 
 -- 47. Set re-saved with a different item for the slot: old copy dropped, ID fallback
 sets[1].ids[5] = 400

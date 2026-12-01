@@ -99,9 +99,11 @@ SetComparer.LinkItemID = LinkItemID
 --   { kind = "inv"|"bag"|"saved"|"id", itemID, link, slot, bag, worn, seen }
 -- "saved": not readable right now, but we saved its exact link earlier (see SnapshotSets)
 -- "id": not readable and never seen, only the generic item ID is known
-local function ResolveSetItem(setID, inventorySlot)
-	local setItemIDs = C_EquipmentSet.GetItemIDs(setID)
-	local setItemLocations = C_EquipmentSet.GetItemLocations(setID)
+-- setItemIDs / setItemLocations are optional: callers resolving several slots of the
+-- same set pass them in so the game is asked only once per set.
+local function ResolveSetItem(setID, inventorySlot, setItemIDs, setItemLocations)
+	setItemIDs = setItemIDs or C_EquipmentSet.GetItemIDs(setID)
+	setItemLocations = setItemLocations or C_EquipmentSet.GetItemLocations(setID)
 	local itemID = setItemIDs and setItemIDs[inventorySlot]
 	local location = setItemLocations and setItemLocations[inventorySlot]
 
@@ -145,7 +147,8 @@ local isSetComparerTooltip = {}  -- [frame] = true
 local framesWithHideHook = {}
 local activeOwnerTooltip         -- tooltip the set frames are currently attached to
 local displayedContentKey        -- cache key of what is currently displayed
-local needsInfoRefresh           -- displayed an item that may not be cached yet (redraw on GET_ITEM_INFO_RECEIVED)
+local isDisplayingNothing        -- the cached result for displayedContentKey is "no set frames"
+local itemIDsAwaitingInfo = {}   -- [itemID] = true: displayed but not cached yet (redraw on its GET_ITEM_INFO_RECEIVED)
 
 local function CreateHeader(tooltip)
 	local header = CreateFrame("Frame", nil, tooltip, BackdropTemplateMixin and "BackdropTemplate" or nil)
@@ -185,7 +188,8 @@ local function HideAll()
 	end
 	activeOwnerTooltip = nil
 	displayedContentKey = nil
-	needsInfoRefresh = nil
+	isDisplayingNothing = nil
+	wipe(itemIDsAwaitingInfo)
 end
 
 -- Layout: chain set tooltips beside the existing compare tooltips
@@ -283,8 +287,8 @@ end
 -- SetComparerCharDB.savedItems[setID][inventorySlot] = { link = "<item link>", seen = time() }
 
 -- Link of the set's item in this slot if we can read it right now (worn or in the bags), else nil
-local function ReadableSetItemLink(setID, inventorySlot)
-	local item = ResolveSetItem(setID, inventorySlot)
+local function ReadableSetItemLink(setID, inventorySlot, setItemIDs, setItemLocations)
+	local item = ResolveSetItem(setID, inventorySlot, setItemIDs, setItemLocations)
 	if item and (item.kind == "inv" or item.kind == "bag") then
 		return item.link
 	end
@@ -295,6 +299,7 @@ end
 local function SnapshotSet(setID, savedSlots, now)
 	local changed = false
 	local setItemIDs = C_EquipmentSet.GetItemIDs(setID) or {}
+	local setItemLocations = C_EquipmentSet.GetItemLocations(setID) or {}
 
 	for inventorySlot = 1, 19 do
 		local expectedItemID = setItemIDs[inventorySlot]
@@ -309,12 +314,14 @@ local function SnapshotSet(setID, savedSlots, now)
 		end
 
 		-- The item is readable right now: remember this exact copy
-		local link = expectedItemID and ReadableSetItemLink(setID, inventorySlot)
+		local link = expectedItemID and ReadableSetItemLink(setID, inventorySlot, setItemIDs, setItemLocations)
 		if link then
-			if not saved or saved.link ~= link then
+			if saved and saved.link == link then
+				saved.seen = now -- same copy: no new table
+			else
+				savedSlots[inventorySlot] = { link = link, seen = now }
 				changed = true
 			end
-			savedSlots[inventorySlot] = { link = link, seen = now }
 		end
 	end
 
@@ -494,6 +501,26 @@ local function GetItemLinkByID(itemID)
 	return getItemInfo and select(2, getItemInfo(itemID))
 end
 
+local function IsItemInfoCached(itemID)
+	if C_Item and C_Item.IsItemDataCachedByID then
+		return C_Item.IsItemDataCachedByID(itemID)
+	end
+	return GetItemLinkByID(itemID) ~= nil
+end
+
+-- Remember an item still loading, so its GET_ITEM_INFO_RECEIVED redraws the frames
+local function WatchItemInfo(itemID)
+	if itemID and not IsItemInfoCached(itemID) then
+		itemIDsAwaitingInfo[itemID] = true
+		-- Nothing else may ask for it (a saved link or stats alone don't): make sure the event comes
+		if C_Item and C_Item.RequestLoadItemDataByID then
+			C_Item.RequestLoadItemDataByID(itemID)
+		end
+	end
+end
+
+local NO_SLOTS = {} -- shared empty list for sets that aren't compared
+
 local function Update(owner)
 	if not (SetComparerDB and SetComparerDB.enabled) then return end
 	if not owner or isSetComparerTooltip[owner] or not owner.GetItem then return end
@@ -511,7 +538,7 @@ local function Update(owner)
 
 	local contentKey = tostring(owner) .. hoveredLink .. "#" .. dataVersion
 	if contentKey == displayedContentKey and activeOwnerTooltip == owner
-		and setTooltipPool[1] and setTooltipPool[1]:IsShown() then
+		and (isDisplayingNothing or (setTooltipPool[1] and setTooltipPool[1]:IsShown())) then
 		return
 	end
 
@@ -519,8 +546,14 @@ local function Update(owner)
 	local comparisonEntries, entryByItemKey = {}, {}
 	for _, setID in ipairs(C_EquipmentSet.GetEquipmentSetIDs() or {}) do
 		local setName = C_EquipmentSet.GetEquipmentSetInfo(setID)
-		for _, inventorySlot in ipairs(SetComparer.IsSetCompared(setID) and candidateSlots or {}) do
-			local setItem = ResolveSetItem(setID, inventorySlot)
+		local slotsToCompare, setItemIDs, setItemLocations = NO_SLOTS, nil, nil
+		if SetComparer.IsSetCompared(setID) then
+			slotsToCompare = candidateSlots
+			setItemIDs = C_EquipmentSet.GetItemIDs(setID) or {}
+			setItemLocations = C_EquipmentSet.GetItemLocations(setID) or {}
+		end
+		for _, inventorySlot in ipairs(slotsToCompare) do
+			local setItem = ResolveSetItem(setID, inventorySlot, setItemIDs, setItemLocations)
 			local shouldSkip = not setItem
 			if setItem then
 				-- Same item you're wearing in a compared slot: already shown by default compare
@@ -564,16 +597,19 @@ local function Update(owner)
 
 	-- Hide stale
 	for index = #comparisonEntries + 1, #setTooltipPool do setTooltipPool[index]:Hide() end
+	wipe(itemIDsAwaitingInfo)
 	if #comparisonEntries == 0 then
 		displayedContentKey, activeOwnerTooltip = contentKey, owner
+		isDisplayingNothing = true
 		return
 	end
 
 	local shownTooltips = {}
-	needsInfoRefresh = nil
 	local ownerScale = owner:GetScale()
 	local showStatChanges = SetComparerDB.showStatChanges ~= false
 	local useCompactFrames = SetComparerDB.compactFrames
+	-- Stat changes read the hovered item's stats too: redraw once it has loaded
+	if showStatChanges then WatchItemInfo(LinkItemID(hoveredLink)) end
 	for index, entry in ipairs(comparisonEntries) do
 		local tooltip = GetTooltip(index)
 		tooltip:SetScale(ownerScale)
@@ -583,7 +619,7 @@ local function Update(owner)
 		if useCompactFrames then
 			-- Only the item name and the stat changes
 			local setLink = setItem.link
-			if setItem.kind == "saved" or setItem.kind == "id" then needsInfoRefresh = true end
+			if setItem.kind == "saved" or setItem.kind == "id" then WatchItemInfo(setItem.itemID) end
 			if not setLink and setItem.itemID then
 				setLink = GetItemLinkByID(setItem.itemID) -- not cached yet: GET_ITEM_INFO_RECEIVED redraws
 			end
@@ -601,11 +637,11 @@ local function Update(owner)
 			if showStatChanges then AddStatDelta(tooltip, hoveredLink, setItem.link) end
 		elseif setItem.kind == "saved" then
 			tooltip:SetHyperlink(setItem.link)
-			needsInfoRefresh = true
+			WatchItemInfo(setItem.itemID)
 			if showStatChanges then AddStatDelta(tooltip, hoveredLink, setItem.link) end
 		else
 			tooltip:SetItemByID(setItem.itemID)
-			needsInfoRefresh = true
+			WatchItemInfo(setItem.itemID)
 			if showStatChanges then
 				local setLink = GetItemLinkByID(setItem.itemID)
 				-- Not cached yet: GET_ITEM_INFO_RECEIVED redraws once it is
@@ -621,6 +657,7 @@ local function Update(owner)
 
 	Layout(owner, shownTooltips)
 	displayedContentKey, activeOwnerTooltip = contentKey, owner
+	isDisplayingNothing = false
 end
 
 -- Hooks
@@ -681,7 +718,7 @@ local SNAPSHOT_EVENTS = {
 	PLAYERBANKSLOTS_CHANGED = true,
 }
 
-eventFrame:SetScript("OnEvent", function(_, eventName, firstArgument)
+eventFrame:SetScript("OnEvent", function(_, eventName, firstArgument, secondArgument)
 	if eventName == "ADDON_LOADED" then
 		if firstArgument == ADDON_NAME then
 			SetComparerDB = SetComparerDB or {}
@@ -700,10 +737,16 @@ eventFrame:SetScript("OnEvent", function(_, eventName, firstArgument)
 			HideAll()
 		end
 	elseif eventName == "GET_ITEM_INFO_RECEIVED" then
-		if needsInfoRefresh and activeOwnerTooltip and activeOwnerTooltip:IsShown() then
-			local owner = activeOwnerTooltip
-			displayedContentKey = nil
-			Update(owner)
+		-- Fires for every item the client loads: only redraw for one we are waiting on
+		local loadedItemID, loadSucceeded = firstArgument, secondArgument
+		if loadedItemID and itemIDsAwaitingInfo[loadedItemID] then
+			itemIDsAwaitingInfo[loadedItemID] = nil
+			-- An item the server can't return: redrawing would only ask for it again
+			if loadSucceeded ~= false and activeOwnerTooltip and activeOwnerTooltip:IsShown() then
+				local owner = activeOwnerTooltip
+				displayedContentKey = nil
+				Update(owner)
+			end
 		end
 	elseif eventName == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
 		local bankerInteractionType = Enum and Enum.PlayerInteractionType and Enum.PlayerInteractionType.Banker
