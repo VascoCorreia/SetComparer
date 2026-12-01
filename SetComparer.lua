@@ -281,48 +281,108 @@ end
 -- while it is readable, so it can still be shown once it is out of reach (bank closed)
 
 -- SetComparerCharDB.savedItems[setID][inventorySlot] = { link = "<item link>", seen = time() }
-local function SnapshotSets()
-	local savedItemsBySet = SetComparerCharDB and SetComparerCharDB.savedItems
-	if not savedItemsBySet or not C_EquipmentSet then return false end
-	local anythingChanged = false
-	local existingSetIDs = {}
-	local currentTime = time()
-	for _, setID in ipairs(C_EquipmentSet.GetEquipmentSetIDs() or {}) do
-		existingSetIDs[setID] = true
-		local setItemIDs = C_EquipmentSet.GetItemIDs(setID) or {}
-		local savedSlots = savedItemsBySet[setID] or {}
-		for inventorySlot = 1, 19 do
-			local expectedItemID = setItemIDs[inventorySlot]
-			if expectedItemID == 0 then expectedItemID = nil end
-			local savedEntry = savedSlots[inventorySlot]
-			-- Slot emptied, or the set now uses a different item: forget the old copy
-			if savedEntry and LinkItemID(savedEntry.link) ~= expectedItemID then
-				savedSlots[inventorySlot], savedEntry, anythingChanged = nil, nil, true
-			end
-			if expectedItemID then
-				local resolvedItem = ResolveSetItem(setID, inventorySlot)
-				if resolvedItem and (resolvedItem.kind == "inv" or resolvedItem.kind == "bag") and resolvedItem.link then
-					if not savedEntry or savedEntry.link ~= resolvedItem.link then anythingChanged = true end
-					savedSlots[inventorySlot] = { link = resolvedItem.link, seen = currentTime }
-				end
-			end
-		end
-		savedItemsBySet[setID] = next(savedSlots) and savedSlots or nil
+
+-- Link of the set's item in this slot if we can read it right now (worn or in the bags), else nil
+local function ReadableSetItemLink(setID, inventorySlot)
+	local item = ResolveSetItem(setID, inventorySlot)
+	if item and (item.kind == "inv" or item.kind == "bag") then
+		return item.link
 	end
+	return nil
+end
+
+-- Brings one set's saved links up to date. Returns true if any of them changed.
+local function SnapshotSet(setID, savedSlots, now)
+	local changed = false
+	local setItemIDs = C_EquipmentSet.GetItemIDs(setID) or {}
+
+	for inventorySlot = 1, 19 do
+		local expectedItemID = setItemIDs[inventorySlot]
+		if expectedItemID == 0 then expectedItemID = nil end
+
+		-- Slot emptied, or the set now uses a different item: forget the old copy
+		local saved = savedSlots[inventorySlot]
+		if saved and LinkItemID(saved.link) ~= expectedItemID then
+			savedSlots[inventorySlot] = nil
+			saved = nil
+			changed = true
+		end
+
+		-- The item is readable right now: remember this exact copy
+		local link = expectedItemID and ReadableSetItemLink(setID, inventorySlot)
+		if link then
+			if not saved or saved.link ~= link then
+				changed = true
+			end
+			savedSlots[inventorySlot] = { link = link, seen = now }
+		end
+	end
+
+	return changed
+end
+
+-- Drops the saved links of sets that no longer exist. Returns true if any were dropped.
+local function ForgetDeletedSetsItems(savedItemsBySet, existingSetIDs)
+	local changed = false
 	for setID in pairs(savedItemsBySet) do
 		if not existingSetIDs[setID] then
-			savedItemsBySet[setID], anythingChanged = nil, true
+			savedItemsBySet[setID] = nil
+			changed = true
 		end
 	end
-	-- Deleted sets: forget they were unticked, since the client reuses set IDs and a
-	-- new set must start ticked. Skipped if the set list hasn't loaded yet (empty list
-	-- while the client still reports sets), so a slow login can't wipe the choices.
+	return changed
+end
+
+-- Forgets that deleted sets were unticked: the client reuses set IDs, and a new set
+-- must start ticked.
+local function ForgetDeletedSetsHidden(existingSetIDs)
 	local hiddenSets = SetComparerCharDB.hiddenSets
-	if hiddenSets and (next(existingSetIDs) or C_EquipmentSet.GetNumEquipmentSets() == 0) then
-		for setID in pairs(hiddenSets) do
-			if not existingSetIDs[setID] then hiddenSets[setID] = nil end
+	if not hiddenSets then return end
+
+	-- An empty set list while the client still reports sets means the list hasn't
+	-- loaded yet (slow login). Skip, so the player's choices aren't wiped.
+	local noSetsListed = next(existingSetIDs) == nil
+	if noSetsListed and C_EquipmentSet.GetNumEquipmentSets() > 0 then return end
+
+	for setID in pairs(hiddenSets) do
+		if not existingSetIDs[setID] then
+			hiddenSets[setID] = nil
 		end
 	end
+end
+
+local function SnapshotSets()
+	-- The saved variables are set up on ADDON_LOADED; nothing to snapshot before that
+	if not SetComparerCharDB then return false end
+	-- Client without the Equipment Manager
+	if not C_EquipmentSet then return false end
+
+	local savedItemsBySet = SetComparerCharDB.savedItems
+	local now = time()
+	local existingSetIDs = {}
+	local anythingChanged = false
+
+	for _, setID in ipairs(C_EquipmentSet.GetEquipmentSetIDs() or {}) do
+		existingSetIDs[setID] = true
+
+		local savedSlots = savedItemsBySet[setID] or {}
+		if SnapshotSet(setID, savedSlots, now) then
+			anythingChanged = true
+		end
+
+		-- Don't keep an empty table for a set with nothing saved
+		if next(savedSlots) then
+			savedItemsBySet[setID] = savedSlots
+		else
+			savedItemsBySet[setID] = nil
+		end
+	end
+
+	if ForgetDeletedSetsItems(savedItemsBySet, existingSetIDs) then
+		anythingChanged = true
+	end
+	ForgetDeletedSetsHidden(existingSetIDs)
+
 	if anythingChanged then SetComparer.RefreshCompare() end
 	return anythingChanged
 end
