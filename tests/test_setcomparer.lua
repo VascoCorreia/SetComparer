@@ -338,7 +338,7 @@ local function setTooltipFrames()
 end
 local function describe(list)
 	local t = {}
-	for _, tt in ipairs(list) do t[#t + 1] = tt.scHeader.text.text .. "=" .. tostring(tt.content) end
+	for _, tt in ipairs(list) do t[#t + 1] = tt.setComparerHeader.text.text .. "=" .. tostring(tt.content) end
 	return table.concat(t, " | ")
 end
 
@@ -372,7 +372,7 @@ sets = {
 hover(300)
 local s = setTooltipFrames()
 check("1 one set frame shown (worn set skipped)", #s == 1, describe(s))
-check("1 frame is Tank from bag 0 slot 3", s[1] and s[1].scHeader.text.text == "Set: Tank" and s[1].content == "bag:0:3", describe(s))
+check("1 frame is Tank from bag 0 slot 3", s[1] and s[1].setComparerHeader.text.text == "Set: Tank" and s[1].content == "bag:0:3", describe(s))
 check("1 chained left of ShoppingTooltip1", s[1] and s[1]:GetRight() == ShoppingTooltip1:GetLeft(),
 	s[1] and (s[1]:GetRight() .. " vs " .. ShoppingTooltip1:GetLeft()))
 
@@ -403,7 +403,7 @@ bags["1:7"] = 502
 sets = { { id = 1, name = "Tank", ids = { [11] = 500, [12] = 502 }, locs = { [11] = LOC_WORN(11), [12] = LOC_BAG(1, 7) } } }
 hover(600)
 s = setTooltipFrames()
-check("4 only ring 2 shown", #s == 1 and s[1].scHeader.text.text == "Set: Tank (Ring 2)" and s[1].content == "bag:1:7", describe(s))
+check("4 only ring 2 shown", #s == 1 and s[1].setComparerHeader.text.text == "Set: Tank (Ring 2)" and s[1].content == "bag:1:7", describe(s))
 check("4 chained beyond ShoppingTooltip2", s[1] and s[1]:GetRight() == ShoppingTooltip2:GetLeft())
 
 -- 4b. Set ring worn in the *other* ring slot is also skipped
@@ -424,7 +424,7 @@ sets = {
 }
 hover(300)
 s = setTooltipFrames()
-check("5 merged frame for shared item", #s == 1 and s[1].scHeader.text.text == "Set: Tank, PvP", describe(s))
+check("5 merged frame for shared item", #s == 1 and s[1].setComparerHeader.text.text == "Set: Tank, PvP", describe(s))
 
 -- 6. Hovering the set's own item: skipped
 reset()
@@ -645,23 +645,23 @@ check("24 scroll box hooked", #initCallbacks == 1, #initCallbacks)
 local rowA, rowB = newFrame("Button"), newFrame("Button")
 initRow(rowA, { setID = 1 })
 initRow(rowB, { addSetButton = true })
-check("24 set row has a button", rowA.scBankBtn and rowA.scBankBtn:IsShown())
-check("24 'New Set' row button hidden", rowB.scBankBtn and not rowB.scBankBtn:IsShown())
+check("24 set row has a button", rowA.setComparerTakeFromBankButton and rowA.setComparerTakeFromBankButton:IsShown())
+check("24 'New Set' row button hidden", rowB.setComparerTakeFromBankButton and not rowB.setComparerTakeFromBankButton:IsShown())
 -- Recycle rowA to show set 2, then click
 initRow(rowA, { setID = 2 })
-rowA.scBankBtn:Click()
+rowA.setComparerTakeFromBankButton:Click()
 check("24 recycled row moves the current set's item", used.UseContainerItem[1] == "6:3" and bags["7:6"] == 200, used.UseContainerItem[1])
-check("24 button reused, not recreated", rowA.scBankBtn == rowA.scBankBtn)
+check("24 button reused, not recreated", rowA.setComparerTakeFromBankButton == rowA.setComparerTakeFromBankButton)
 -- Tooltip text
-rowA.scBankBtn.scripts.OnEnter(rowA.scBankBtn)
+rowA.setComparerTakeFromBankButton.scripts.OnEnter(rowA.setComparerTakeFromBankButton)
 check("24 tooltip title", GameTooltip.lines[1] == "Take items from bank", GameTooltip.lines[1])
 check("24 tooltip counts bank items", GameTooltip.lines[2] == "0 items of this set are in your bank", GameTooltip.lines[2])
 fire("BANKFRAME_CLOSED")
-rowA.scBankBtn.scripts.OnEnter(rowA.scBankBtn)
+rowA.setComparerTakeFromBankButton.scripts.OnEnter(rowA.setComparerTakeFromBankButton)
 check("24 tooltip when bank closed", GameTooltip.lines[2] == "Open your bank first", GameTooltip.lines[2])
 -- Click with bank closed
 errors = {}
-rowA.scBankBtn:Click()
+rowA.setComparerTakeFromBankButton:Click()
 check("24 click with bank closed shows error", lastError() == "Bank not open")
 
 -- 25. Put in bank: bag items move to the bank; worn and bank items don't
@@ -719,23 +719,23 @@ bags["0:3"] = 200
 sets = { { id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0, 3) } } }
 local rowC = newFrame("Button")
 initRow(rowC, { setID = 1 })
-check("29 deposit button shown", rowC.scDepositBtn and rowC.scDepositBtn:IsShown())
-check("29 no .Check: bag button clear of the checkmark area", rowC.scBankBtn.points[1][2] == rowC and rowC.scBankBtn.points[1][4] == -32)
-check("29 chest button left of bag button", rowC.scDepositBtn.points[1][2] == rowC.scBankBtn
-	and rowC.scDepositBtn.points[1][1] == "RIGHT" and rowC.scDepositBtn.points[1][3] == "LEFT")
+check("29 deposit button shown", rowC.setComparerPutInBankButton and rowC.setComparerPutInBankButton:IsShown())
+check("29 no .Check: bag button clear of the checkmark area", rowC.setComparerTakeFromBankButton.points[1][2] == rowC and rowC.setComparerTakeFromBankButton.points[1][4] == -32)
+check("29 chest button left of bag button", rowC.setComparerPutInBankButton.points[1][2] == rowC.setComparerTakeFromBankButton
+	and rowC.setComparerPutInBankButton.points[1][1] == "RIGHT" and rowC.setComparerPutInBankButton.points[1][3] == "LEFT")
 local rowD = newFrame("Button")
 rowD.Check = newFrame("Texture")
 initRow(rowD, { setID = 1 })
-check("29 with .Check: bag button anchored left of the checkmark", rowD.scBankBtn.points[1][2] == rowD.Check
-	and rowD.scBankBtn.points[1][1] == "RIGHT" and rowD.scBankBtn.points[1][3] == "LEFT")
-check("29 different icons", rowC.scDepositBtn.normalTexture ~= rowC.scBankBtn.normalTexture)
-rowC.scDepositBtn.scripts.OnEnter(rowC.scDepositBtn)
+check("29 with .Check: bag button anchored left of the checkmark", rowD.setComparerTakeFromBankButton.points[1][2] == rowD.Check
+	and rowD.setComparerTakeFromBankButton.points[1][1] == "RIGHT" and rowD.setComparerTakeFromBankButton.points[1][3] == "LEFT")
+check("29 different icons", rowC.setComparerPutInBankButton.normalTexture ~= rowC.setComparerTakeFromBankButton.normalTexture)
+rowC.setComparerPutInBankButton.scripts.OnEnter(rowC.setComparerPutInBankButton)
 check("29 deposit tooltip", GameTooltip.lines[1] == "Put items in bank" and GameTooltip.lines[2] == "1 item of this set is in your bags",
 	tostring(GameTooltip.lines[1]) .. " / " .. tostring(GameTooltip.lines[2]))
-rowC.scDepositBtn:Click()
+rowC.setComparerPutInBankButton:Click()
 check("29 deposit click moves to bank", bags["0:3"] == nil and bags["6:1"] == 200)
 initRow(rowC, { addSetButton = true })
-check("29 both hidden on 'New Set' row", not rowC.scDepositBtn:IsShown() and not rowC.scBankBtn:IsShown())
+check("29 both hidden on 'New Set' row", not rowC.setComparerPutInBankButton:IsShown() and not rowC.setComparerTakeFromBankButton:IsShown())
 
 -- 30. Client calls the row callback as (owner, row, elementData): buttons must go on each row,
 --     not on the pane, and each row's buttons act on that row's set (bug: always used "Tank")
@@ -757,10 +757,10 @@ for _, mode in ipairs({ "owner", "box", "plain" }) do
 	initRow(healerRow, { setID = 1 })
 	initRow(tankRow, { setID = 2 })
 	check("30 [" .. mode .. "] no buttons on the pane or scroll box",
-		pane.scBankBtn == nil and pane.scDepositBtn == nil and scrollBox.scBankBtn == nil)
+		pane.setComparerTakeFromBankButton == nil and pane.setComparerPutInBankButton == nil and scrollBox.setComparerTakeFromBankButton == nil)
 	check("30 [" .. mode .. "] each row has its own shown buttons",
-		healerRow.scBankBtn and tankRow.scBankBtn and healerRow.scBankBtn:IsShown() and tankRow.scBankBtn:IsShown())
-	healerRow.scBankBtn:Click()
+		healerRow.setComparerTakeFromBankButton and tankRow.setComparerTakeFromBankButton and healerRow.setComparerTakeFromBankButton:IsShown() and tankRow.setComparerTakeFromBankButton:IsShown())
+	healerRow.setComparerTakeFromBankButton:Click()
 	check("30 [" .. mode .. "] Healer row moves Healer's item", used.UseContainerItem[1] == "7:1" and bags["7:2"] == 200,
 		table.concat(used.UseContainerItem, ","))
 	check("30 [" .. mode .. "] chat names Healer", printed[#printed] and printed[#printed]:find("of Healer") ~= nil, printed[#printed])
@@ -822,7 +822,7 @@ check("33 unticked set saved per character", SetComparerCharDB.hiddenSets[2] == 
 check("33 open frames hidden after change", #setTooltipFrames() == 0)
 hover(300)
 s = setTooltipFrames()
-check("33 unticked set no longer compared", #s == 1 and s[1].scHeader.text.text == "Set: Tank", describe(s))
+check("33 unticked set no longer compared", #s == 1 and s[1].setComparerHeader.text.text == "Set: Tank", describe(s))
 pvpCheck:ToggleClick()
 check("33 ticking again restores it", SetComparerCharDB.hiddenSets[2] == nil)
 hover(300)
@@ -853,16 +853,16 @@ sets = { { id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0,
 boxRows = {}
 local rowE = newFrame("Button")
 initRow(rowE, { setID = 1 })
-check("36 buttons shown by default", rowE.scBankBtn:IsShown() and rowE.scDepositBtn:IsShown())
+check("36 buttons shown by default", rowE.setComparerTakeFromBankButton:IsShown() and rowE.setComparerPutInBankButton:IsShown())
 openPanel()
 local bankCb = checkByLabel("Show bank buttons")
 bankCb:ToggleClick()
 check("36 setting saved", SetComparerDB.showBankButtons == false)
-check("36 buttons hidden on existing rows", not rowE.scBankBtn:IsShown() and not rowE.scDepositBtn:IsShown())
+check("36 buttons hidden on existing rows", not rowE.setComparerTakeFromBankButton:IsShown() and not rowE.setComparerPutInBankButton:IsShown())
 initRow(rowE, { setID = 1 })
-check("36 stay hidden when rows refresh", not rowE.scBankBtn:IsShown())
+check("36 stay hidden when rows refresh", not rowE.setComparerTakeFromBankButton:IsShown())
 bankCb:ToggleClick()
-check("36 buttons back", rowE.scBankBtn:IsShown() and rowE.scDepositBtn:IsShown())
+check("36 buttons back", rowE.setComparerTakeFromBankButton:IsShown() and rowE.setComparerPutInBankButton:IsShown())
 
 -- Stat changes on set frames
 local function indexOf(lines, text)
@@ -1141,7 +1141,7 @@ SetComparerCharDB.savedItems[1] = { [5] = { link = ENCH200, seen = now } }
 bankReadable = false
 SC.RefreshCompare(); hover(300)
 s = setTooltipFrames()
-check("53 merged into one live frame", #s == 1 and s[1].content == "bag:0:3" and s[1].scHeader.text.text == "Set: PvP, Tank", describe(s))
+check("53 merged into one live frame", #s == 1 and s[1].content == "bag:0:3" and s[1].setComparerHeader.text.text == "Set: PvP, Tank", describe(s))
 -- 54. PLAYER_LOGIN snapshots; without C_Timer the snapshot runs immediately
 savedReset()
 bags["0:3"] = ENCH200
@@ -1181,7 +1181,7 @@ f = setTooltipFrames()[1]
 check("55 no full tooltip drawn", f and f.content == nil and calls.SetBagItem == bagCalls, f and f.content)
 check("55 only name and deltas", joined(f) == "|cffffffffItem 200|r / -23 Armor / -3 Strength", joined(f))
 check("55 deltas keep their colors", f and f.lineColors[2][1] == 1 and f.lineColors[2][2] == 0)
-check("55 set tab kept", f and f.scHeader.text.text == "Set: Tank")
+check("55 set tab kept", f and f.setComparerHeader.text.text == "Set: Tank")
 
 -- 56. Identical stats: name + "No stat changes"
 STATS[200] = { RESISTANCE0_NAME = 94 }

@@ -8,7 +8,7 @@ local DecodeLocation = SetComparer.DecodeLocation
 local GetContainerLink = SetComparer.GetContainerLink
 local LinkItemID = SetComparer.LinkItemID
 
-local LOC_EMPTY, LOC_IGNORED, LOC_MISSING = 0, 1, -1
+local LOCATION_EMPTY, LOCATION_IGNORED, LOCATION_MISSING = 0, 1, -1
 local NUM_CHARACTER_BANK_TABS = 6
 
 -- Container helpers (C_Container with fallbacks to the old globals)
@@ -37,44 +37,46 @@ end
 
 -- Your bags: backpack + 4 bags. The reagent bag (5) can't hold gear.
 local function GetBagContainers()
-	local list = {}
+	local bagContainers = {}
 	for bag = 0, NUM_BAG_SLOTS or 4 do
-		if NumSlots(bag) > 0 then list[#list + 1] = bag end
+		if NumSlots(bag) > 0 then bagContainers[#bagContainers + 1] = bag end
 	end
-	return list
+	return bagContainers
 end
 
 -- Character bank tabs (containers 6-11 on this client), plus the old-style
 -- main bank container if it has any slots. Unbought tabs have 0 slots.
 local function GetBankContainers()
-	local list, seen = {}, {}
-	local function add(bag)
-		if bag and not seen[bag] and NumSlots(bag) > 0 then
-			seen[bag] = true
-			list[#list + 1] = bag
+	local bankContainers, alreadyAdded = {}, {}
+	local function addContainer(bag)
+		if bag and not alreadyAdded[bag] and NumSlots(bag) > 0 then
+			alreadyAdded[bag] = true
+			bankContainers[#bankContainers + 1] = bag
 		end
 	end
-	local BagIndex = Enum and Enum.BagIndex
-	if BagIndex and BagIndex.CharacterBankTab_1 then
-		for i = 1, NUM_CHARACTER_BANK_TABS do add(BagIndex["CharacterBankTab_" .. i]) end
+	local bagIndexEnum = Enum and Enum.BagIndex
+	if bagIndexEnum and bagIndexEnum.CharacterBankTab_1 then
+		for tabNumber = 1, NUM_CHARACTER_BANK_TABS do
+			addContainer(bagIndexEnum["CharacterBankTab_" .. tabNumber])
+		end
 	else
-		local first = (NUM_BAG_SLOTS or 4) + 2 -- bags 0-4, reagent bag 5
-		for bag = first, first + NUM_CHARACTER_BANK_TABS - 1 do add(bag) end
+		local firstBankTab = (NUM_BAG_SLOTS or 4) + 2 -- bags 0-4, reagent bag 5
+		for bag = firstBankTab, firstBankTab + NUM_CHARACTER_BANK_TABS - 1 do addContainer(bag) end
 	end
-	add(BANK_CONTAINER)
-	return list
+	addContainer(BANK_CONTAINER)
+	return bankContainers
 end
 
 -- Free slots that can hold gear (bag family 0 = ordinary bag / bank tab)
 local function FreeSlots(containers)
-	local free = 0
+	local freeSlotCount = 0
 	for _, bag in ipairs(containers) do
-		local n, family = NumFreeSlots(bag)
-		if n and (family == nil or family == 0) then
-			free = free + n
+		local containerFreeSlots, bagFamily = NumFreeSlots(bag)
+		if containerFreeSlots and (bagFamily == nil or bagFamily == 0) then
+			freeSlotCount = freeSlotCount + containerFreeSlots
 		end
 	end
-	return free
+	return freeSlotCount
 end
 
 -- Finding a set's items in the bank or in your bags
@@ -82,50 +84,50 @@ end
 -- source is "bank" or "bags". Returns a list of { bag, slot, itemID } for every
 -- item of the set found there. Each container position is used at most once.
 local function FindSetItems(setID, source)
-	local ids = C_EquipmentSet.GetItemIDs(setID) or {}
-	local locs = C_EquipmentSet.GetItemLocations(setID) or {}
-	local wantBank = (source == "bank")
-	local containers = wantBank and GetBankContainers() or GetBagContainers()
-	local taken, found = {}, {}
+	local setItemIDs = C_EquipmentSet.GetItemIDs(setID) or {}
+	local setItemLocations = C_EquipmentSet.GetItemLocations(setID) or {}
+	local searchBank = (source == "bank")
+	local containers = searchBank and GetBankContainers() or GetBagContainers()
+	local claimedPositions, foundItems = {}, {}
 
-	local function scanFor(itemID)
+	local function findUnclaimedPosition(itemID)
 		for _, bag in ipairs(containers) do
 			for slot = 1, NumSlots(bag) do
-				if not taken[bag .. ":" .. slot] and LinkItemID(GetContainerLink(bag, slot)) == itemID then
+				if not claimedPositions[bag .. ":" .. slot] and LinkItemID(GetContainerLink(bag, slot)) == itemID then
 					return bag, slot
 				end
 			end
 		end
 	end
 
-	for invSlot = 1, 19 do
-		local itemID, loc = ids[invSlot], locs[invSlot]
-		if itemID and itemID ~= 0 and loc and loc ~= LOC_EMPTY and loc ~= LOC_IGNORED then
+	for inventorySlot = 1, 19 do
+		local itemID, location = setItemIDs[inventorySlot], setItemLocations[inventorySlot]
+		if itemID and itemID ~= 0 and location and location ~= LOCATION_EMPTY and location ~= LOCATION_IGNORED then
 			-- Missing items are only looked for in the bank (the game would know if they were in your bags)
-			local inSource, bag, slot = (loc == LOC_MISSING and wantBank), nil, nil
-			if loc > LOC_IGNORED then
-				local _, isBank, isBags, s, b = DecodeLocation(loc)
-				if wantBank then
-					inSource = isBank
+			local isInSource, bag, slot = (location == LOCATION_MISSING and searchBank), nil, nil
+			if location > LOCATION_IGNORED then
+				local _, isBank, isBags, decodedSlot, decodedBag = DecodeLocation(location)
+				if searchBank then
+					isInSource = isBank
 				else
-					inSource = isBags and not isBank
+					isInSource = isBags and not isBank
 				end
 				-- Trust the decoded position only if it really holds this item
-				if inSource and isBags and not taken[b .. ":" .. s]
-					and LinkItemID(GetContainerLink(b, s)) == itemID then
-					bag, slot = b, s
+				if isInSource and isBags and not claimedPositions[decodedBag .. ":" .. decodedSlot]
+					and LinkItemID(GetContainerLink(decodedBag, decodedSlot)) == itemID then
+					bag, slot = decodedBag, decodedSlot
 				end
 			end
-			if inSource then
-				if not bag then bag, slot = scanFor(itemID) end
+			if isInSource then
+				if not bag then bag, slot = findUnclaimedPosition(itemID) end
 				if bag then
-					taken[bag .. ":" .. slot] = true
-					found[#found + 1] = { bag = bag, slot = slot, itemID = itemID }
+					claimedPositions[bag .. ":" .. slot] = true
+					foundItems[#foundItems + 1] = { bag = bag, slot = slot, itemID = itemID }
 				end
 			end
 		end
 	end
-	return found
+	return foundItems
 end
 
 function SetComparer.FindSetItemsInBank(setID) return FindSetItems(setID, "bank") end
@@ -133,46 +135,46 @@ function SetComparer.FindSetItemsInBags(setID) return FindSetItems(setID, "bags"
 
 -- Moving items
 
-local bankOpen = false
+local isBankOpen = false
 
-function SetComparer.IsBankOpen() return bankOpen end
+function SetComparer.IsBankOpen() return isBankOpen end
 
-local function ErrorText(msg, r, g, b)
-	UIErrorsFrame:AddMessage(msg, r or 1.0, g or 0.1, b or 0.1, 1.0)
+local function ShowErrorText(message, red, green, blue)
+	UIErrorsFrame:AddMessage(message, red or 1.0, green or 0.1, blue or 0.1, 1.0)
 end
 
 -- source "bank": bank -> bags. source "bags": bags -> bank.
 -- With the bank open, "using" an item moves it to the other side.
 local function MoveSet(setID, source)
-	if not bankOpen then
-		ErrorText("Bank not open")
+	if not isBankOpen then
+		ShowErrorText("Bank not open")
 		return 0
 	end
 
-	local toBags = (source == "bank")
+	local movingToBags = (source == "bank")
 	local setName = C_EquipmentSet.GetEquipmentSetInfo(setID) or "?"
-	local items = FindSetItems(setID, source)
-	if #items == 0 then
-		ErrorText(("No items from %s in %s"):format(setName, toBags and "bank" or "bags"), 1.0, 0.82, 0)
+	local setItems = FindSetItems(setID, source)
+	if #setItems == 0 then
+		ShowErrorText(("No items from %s in %s"):format(setName, movingToBags and "bank" or "bags"), 1.0, 0.82, 0)
 		return 0
 	end
 
-	local free = FreeSlots(toBags and GetBagContainers() or GetBankContainers())
-	local moved = 0
-	for _, item in ipairs(items) do
-		if moved >= free then break end
-		UseItem(item.bag, item.slot)
-		moved = moved + 1
+	local freeSlotCount = FreeSlots(movingToBags and GetBagContainers() or GetBankContainers())
+	local movedCount = 0
+	for _, setItem in ipairs(setItems) do
+		if movedCount >= freeSlotCount then break end
+		UseItem(setItem.bag, setItem.slot)
+		movedCount = movedCount + 1
 	end
 
-	if moved < #items then
-		ErrorText(("Not enough %s space (moved %d of %d)"):format(toBags and "bag" or "bank", moved, #items))
+	if movedCount < #setItems then
+		ShowErrorText(("Not enough %s space (moved %d of %d)"):format(movingToBags and "bag" or "bank", movedCount, #setItems))
 	end
-	if moved > 0 then
+	if movedCount > 0 then
 		print(("|cffffd100SetComparer|r: moved %d item%s of %s %s bank."):format(
-			moved, moved == 1 and "" or "s", setName, toBags and "from" or "to"))
+			movedCount, movedCount == 1 and "" or "s", setName, movingToBags and "from" or "to"))
 	end
-	return moved
+	return movedCount
 end
 
 function SetComparer.TakeSetFromBank(setID) return MoveSet(setID, "bank") end
@@ -182,33 +184,33 @@ function SetComparer.PutSetInBank(setID) return MoveSet(setID, "bags") end
 
 -- Listed right to left: the first button sits just left of the equipped checkmark,
 -- each following button sits left of the previous one.
-local BUTTONS = {
-	{ key = "scBankBtn", source = "bank", icon = "Interface\\Icons\\INV_Misc_Bag_10",
-		title = "Take items from bank", where = "bank" },
-	{ key = "scDepositBtn", source = "bags", icon = "Interface\\Icons\\INV_Box_02",
-		title = "Put items in bank", where = "bags" },
+local BANK_BUTTON_DEFINITIONS = {
+	{ frameKey = "setComparerTakeFromBankButton", source = "bank", icon = "Interface\\Icons\\INV_Misc_Bag_10",
+		title = "Take items from bank", itemsLocationName = "bank" },
+	{ frameKey = "setComparerPutInBankButton", source = "bags", icon = "Interface\\Icons\\INV_Box_02",
+		title = "Put items in bank", itemsLocationName = "bags" },
 }
 local BUTTON_SIZE, BUTTON_GAP = 16, 2
-local CHECK_FALLBACK_OFFSET = -32 -- from the row's right edge, when the row has no .Check
+local CHECKMARK_FALLBACK_OFFSET = -32 -- from the row's right edge, when the row has no .Check
 
-local function IsFrame(x)
-	return type(x) == "table" and type(x.GetObjectType) == "function"
+local function IsFrame(value)
+	return type(value) == "table" and type(value.GetObjectType) == "function"
 end
 
 -- The data a scroll-box row currently shows (a plain table), if the client provides it
 local function RowElementData(row)
 	if type(row.GetElementData) == "function" then
-		local ok, data = pcall(row.GetElementData, row)
-		if ok and type(data) == "table" and not IsFrame(data) then return data end
+		local succeeded, elementData = pcall(row.GetElementData, row)
+		if succeeded and type(elementData) == "table" and not IsFrame(elementData) then return elementData end
 	end
 end
 
 -- The set a row currently shows. Rows are recycled, so this is read at click time.
 local function RowSetID(row)
-	local data = RowElementData(row)
-	if data then
-		if data.setID then return data.setID end
-		if data.addSetButton then return nil end -- the "New Set" row
+	local elementData = RowElementData(row)
+	if elementData then
+		if elementData.setID then return elementData.setID end
+		if elementData.addSetButton then return nil end -- the "New Set" row
 	end
 	if row.setID then return row.setID end
 	if row.name and row.name ~= "" and C_EquipmentSet.GetEquipmentSetID then
@@ -218,20 +220,21 @@ end
 
 local function Button_OnClick(self)
 	local setID = RowSetID(self:GetParent())
-	if setID then MoveSet(setID, self.scDef.source) end
+	if setID then MoveSet(setID, self.setComparerButtonDefinition.source) end
 end
 
 local function Button_OnEnter(self)
-	local def = self.scDef
+	local buttonDefinition = self.setComparerButtonDefinition
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetText(def.title)
+	GameTooltip:SetText(buttonDefinition.title)
 	local setID = RowSetID(self:GetParent())
-	if not bankOpen then
+	if not isBankOpen then
 		GameTooltip:AddLine("Open your bank first", 1, 0.1, 0.1)
 	elseif setID then
-		local n = #FindSetItems(setID, def.source)
+		local itemCount = #FindSetItems(setID, buttonDefinition.source)
 		GameTooltip:AddLine(("%d item%s of this set %s in your %s"):format(
-			n, n == 1 and "" or "s", n == 1 and "is" or "are", def.where), 1, 1, 1)
+			itemCount, itemCount == 1 and "" or "s", itemCount == 1 and "is" or "are",
+			buttonDefinition.itemsLocationName), 1, 1, 1)
 	end
 	GameTooltip:Show()
 end
@@ -243,32 +246,32 @@ end
 local function DecorateRow(row)
 	if not IsFrame(row) then return end
 	local showButtons = not (SetComparerDB and SetComparerDB.showBankButtons == false)
-	local hasSet = showButtons and RowSetID(row) ~= nil
-	local prev
-	for _, def in ipairs(BUTTONS) do
-		local btn = row[def.key]
-		if not btn then
-			btn = CreateFrame("Button", nil, row)
-			btn.scDef = def
-			btn:SetSize(BUTTON_SIZE, BUTTON_SIZE)
-			if prev then
-				btn:SetPoint("RIGHT", prev, "LEFT", -BUTTON_GAP, 0)
+	local rowShowsSet = showButtons and RowSetID(row) ~= nil
+	local previousButton
+	for _, buttonDefinition in ipairs(BANK_BUTTON_DEFINITIONS) do
+		local button = row[buttonDefinition.frameKey]
+		if not button then
+			button = CreateFrame("Button", nil, row)
+			button.setComparerButtonDefinition = buttonDefinition
+			button:SetSize(BUTTON_SIZE, BUTTON_SIZE)
+			if previousButton then
+				button:SetPoint("RIGHT", previousButton, "LEFT", -BUTTON_GAP, 0)
 			elseif row.Check then
 				-- Keep clear of the green "equipped" checkmark
-				btn:SetPoint("RIGHT", row.Check, "LEFT", -BUTTON_GAP, 0)
+				button:SetPoint("RIGHT", row.Check, "LEFT", -BUTTON_GAP, 0)
 			else
-				btn:SetPoint("RIGHT", row, "RIGHT", CHECK_FALLBACK_OFFSET, 0)
+				button:SetPoint("RIGHT", row, "RIGHT", CHECKMARK_FALLBACK_OFFSET, 0)
 			end
-			btn:SetFrameLevel(row:GetFrameLevel() + 5)
-			btn:SetNormalTexture(def.icon)
-			btn:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
-			btn:SetScript("OnClick", Button_OnClick)
-			btn:SetScript("OnEnter", Button_OnEnter)
-			btn:SetScript("OnLeave", Button_OnLeave)
-			row[def.key] = btn
+			button:SetFrameLevel(row:GetFrameLevel() + 5)
+			button:SetNormalTexture(buttonDefinition.icon)
+			button:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+			button:SetScript("OnClick", Button_OnClick)
+			button:SetScript("OnEnter", Button_OnEnter)
+			button:SetScript("OnLeave", Button_OnLeave)
+			row[buttonDefinition.frameKey] = button
 		end
-		btn:SetShown(hasSet)
-		prev = btn
+		button:SetShown(rowShowsSet)
+		previousButton = button
 	end
 end
 
@@ -279,14 +282,14 @@ end
 -- All row frames currently in the set list. Asks the list for its rows instead of
 -- relying on the argument order of the row-init callback (which differs between clients).
 local function GetRows(pane)
-	local box = pane.ScrollBox
-	if box then
-		if type(box.GetFrames) == "function" then
-			local ok, frames = pcall(box.GetFrames, box)
-			if ok and type(frames) == "table" and #frames > 0 then return frames end
+	local scrollBox = pane.ScrollBox
+	if scrollBox then
+		if type(scrollBox.GetFrames) == "function" then
+			local succeeded, frames = pcall(scrollBox.GetFrames, scrollBox)
+			if succeeded and type(frames) == "table" and #frames > 0 then return frames end
 		end
-		if box.ScrollTarget and box.ScrollTarget.GetChildren then
-			return { box.ScrollTarget:GetChildren() }
+		if scrollBox.ScrollTarget and scrollBox.ScrollTarget.GetChildren then
+			return { scrollBox.ScrollTarget:GetChildren() }
 		end
 		return {}
 	end
@@ -301,12 +304,12 @@ end
 
 SetComparer.DecorateAllRows = DecorateAllRows
 
-local paneHooked = false
+local isPaneHooked = false
 local function HookEquipmentManager()
-	if paneHooked then return end
+	if isPaneHooked then return end
 	local pane = GetPane()
 	if not pane then return end
-	paneHooked = true
+	isPaneHooked = true
 
 	if pane.ScrollBox and ScrollUtil and ScrollUtil.AddInitializedFrameCallback then
 		-- Called whenever a row is (re)assigned to a set; arguments are ignored on purpose
@@ -320,30 +323,30 @@ end
 
 -- Events
 
-local events = CreateFrame("Frame")
-for _, ev in ipairs({
+local eventFrame = CreateFrame("Frame")
+for _, eventName in ipairs({
 	"PLAYER_LOGIN", "BANKFRAME_OPENED", "BANKFRAME_CLOSED",
 	"PLAYER_INTERACTION_MANAGER_FRAME_SHOW", "PLAYER_INTERACTION_MANAGER_FRAME_HIDE",
 }) do
-	pcall(events.RegisterEvent, events, ev) -- not every client has every event
+	pcall(eventFrame.RegisterEvent, eventFrame, eventName) -- not every client has every event
 end
 
-local function IsBankerInteraction(kind)
-	local types = Enum and Enum.PlayerInteractionType
-	return types and types.Banker and kind == types.Banker
+local function IsBankerInteraction(interactionType)
+	local interactionTypes = Enum and Enum.PlayerInteractionType
+	return interactionTypes and interactionTypes.Banker and interactionType == interactionTypes.Banker
 end
 
-events:SetScript("OnEvent", function(_, event, arg1)
-	if event == "PLAYER_LOGIN" then
+eventFrame:SetScript("OnEvent", function(_, eventName, firstArgument)
+	if eventName == "PLAYER_LOGIN" then
 		HookEquipmentManager()
-	elseif event == "BANKFRAME_OPENED" then
-		bankOpen = true
-	elseif event == "BANKFRAME_CLOSED" then
-		bankOpen = false
-	elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
-		if IsBankerInteraction(arg1) then bankOpen = true end
-	elseif event == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
-		if IsBankerInteraction(arg1) then bankOpen = false end
+	elseif eventName == "BANKFRAME_OPENED" then
+		isBankOpen = true
+	elseif eventName == "BANKFRAME_CLOSED" then
+		isBankOpen = false
+	elseif eventName == "PLAYER_INTERACTION_MANAGER_FRAME_SHOW" then
+		if IsBankerInteraction(firstArgument) then isBankOpen = true end
+	elseif eventName == "PLAYER_INTERACTION_MANAGER_FRAME_HIDE" then
+		if IsBankerInteraction(firstArgument) then isBankOpen = false end
 	end
 end)
 
