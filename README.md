@@ -2,6 +2,8 @@
 
 SetComparer adds a comparison frame for each of your saved Equipment Manager sets. It also puts buttons on each set in the Equipment Manager to move that set's items between your bags and the bank.
 
+**Now has integration with DungeonJournal!**
+
 ## Slash commands
 
 | Command | What it does |

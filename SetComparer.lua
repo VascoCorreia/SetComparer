@@ -198,6 +198,27 @@ local function ScreenLeft(frame) return frame:GetLeft() * frame:GetEffectiveScal
 local function ScreenRight(frame) return frame:GetRight() * frame:GetEffectiveScale() end
 local function ScreenCenterX(frame) return (frame:GetCenter()) * frame:GetEffectiveScale() end
 
+-- The compare frames already beside the main tooltip: the default ones, plus any another
+-- addon shows in their place (see DungeonJournal.lua, SetComparer.GetExtraCompareFrames)
+local function CompareFramesBeside(owner)
+	local compareFrames = {}
+	for _, shoppingTooltip in ipairs(owner.shoppingTooltips or {}) do
+		compareFrames[#compareFrames + 1] = shoppingTooltip
+	end
+	if SetComparer.GetExtraCompareFrames then
+		for _, extraFrame in ipairs(SetComparer.GetExtraCompareFrames(owner) or {}) do
+			compareFrames[#compareFrames + 1] = extraFrame
+		end
+	end
+	return compareFrames
+end
+
+-- True while another addon keeps the comparison open on this tooltip without the
+-- compare modifier (see DungeonJournal.lua): it decides when the set frames go away
+local function IsCompareKeptOpen(tooltip)
+	return tooltip ~= nil and SetComparer.IsCompareKeptOpen ~= nil and SetComparer.IsCompareKeptOpen(tooltip) == true
+end
+
 local function Layout(owner, tooltips)
 	if not owner:GetLeft() then return end
 	local screenWidth = UIParent:GetRight() * UIParent:GetEffectiveScale()
@@ -208,13 +229,13 @@ local function Layout(owner, tooltips)
 	local compareSide
 	local ownerCenterX = ScreenCenterX(owner)
 
-	for _, shoppingTooltip in ipairs(owner.shoppingTooltips or {}) do
-		if shoppingTooltip:IsShown() and shoppingTooltip:GetLeft() then
-			local shoppingLeft, shoppingRight = ScreenLeft(shoppingTooltip), ScreenRight(shoppingTooltip)
-			if shoppingLeft < leftEdge then leftFrame, leftEdge = shoppingTooltip, shoppingLeft end
-			if shoppingRight > rightEdge then rightFrame, rightEdge = shoppingTooltip, shoppingRight end
+	for _, compareFrame in ipairs(CompareFramesBeside(owner)) do
+		if compareFrame:IsShown() and compareFrame:GetLeft() then
+			local compareLeft, compareRight = ScreenLeft(compareFrame), ScreenRight(compareFrame)
+			if compareLeft < leftEdge then leftFrame, leftEdge = compareFrame, compareLeft end
+			if compareRight > rightEdge then rightFrame, rightEdge = compareFrame, compareRight end
 			if not compareSide then
-				compareSide = (ScreenCenterX(shoppingTooltip) < ownerCenterX) and "left" or "right"
+				compareSide = (ScreenCenterX(compareFrame) < ownerCenterX) and "left" or "right"
 			end
 		end
 	end
@@ -678,6 +699,11 @@ local function OnShowCompare(tooltip)
 	Update(tooltip)
 end
 
+-- Shared with DungeonJournal.lua, which shows the set frames for tooltips that don't go
+-- through the default compare
+SetComparer.ShowSetFrames = OnShowCompare
+SetComparer.HideSetFrames = HideAll
+
 if GameTooltip_ShowCompareItem then
 	hooksecurefunc("GameTooltip_ShowCompareItem", OnShowCompare)
 elseif TooltipComparisonManager and TooltipComparisonManager.CompareItem then
@@ -688,7 +714,8 @@ end
 
 if GameTooltip_HideShoppingTooltips then
 	hooksecurefunc("GameTooltip_HideShoppingTooltips", function(tooltip)
-		if not isSetComparerTooltip[tooltip] and (not activeOwnerTooltip or tooltip == activeOwnerTooltip) then
+		if not isSetComparerTooltip[tooltip] and (not activeOwnerTooltip or tooltip == activeOwnerTooltip)
+			and not IsCompareKeptOpen(activeOwnerTooltip) then
 			HideAll()
 		end
 	end)
@@ -733,7 +760,8 @@ eventFrame:SetScript("OnEvent", function(_, eventName, firstArgument, secondArgu
 		end
 	elseif eventName == "MODIFIER_STATE_CHANGED" then
 		if setTooltipPool[1] and setTooltipPool[1]:IsShown() and not IsModifiedClick("COMPAREITEMS")
-			and not (GetCVarBool and GetCVarBool("alwaysCompareItems")) then
+			and not (GetCVarBool and GetCVarBool("alwaysCompareItems"))
+			and not IsCompareKeptOpen(activeOwnerTooltip) then
 			HideAll()
 		end
 	elseif eventName == "GET_ITEM_INFO_RECEIVED" then
