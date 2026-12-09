@@ -1,9 +1,10 @@
 -- SetComparer: ForeverDungeonJournal integration
--- The journal's loot list shows items in GameTooltip, but compares them in its own two
--- tooltips instead of the default compare, so SetComparer's compare hook never fires there.
+-- The journal's loot list shows items in GameTooltip. To compare, it first asks the default
+-- compare, and when that shows nothing it fills its own two compare tooltips about half a
+-- second later, where SetComparer's compare hook never fires.
 -- Each loot row records whether it is comparing in row.fdjComparing (Shift, or the
--- journal's "auto compare" option): follow that flag and show the set frames next to the
--- journal's compare tooltips.
+-- journal's "auto compare" option): follow that flag and show the set frames next to
+-- whichever compare tooltips are shown, placing them again when those change.
 
 local ADDON_NAME, SetComparer = ...
 
@@ -45,12 +46,34 @@ end
 -- The journal decides when its comparison closes (its auto compare keeps it open without Shift)
 SetComparer.IsCompareKeptOpen = IsJournalComparing
 
-local watchedLootRow      -- the loot row whose comparison state was last seen
-local watchedComparing    -- that row's last seen fdjComparing == true
+local watchedLootRow          -- the loot row whose comparison state was last seen
+local watchedComparing        -- that row's last seen fdjComparing == true
+local watchedCompareFrames    -- the compare frames last seen beside it (CompareFramesShown)
+
+-- Which compare frames are shown beside GameTooltip for this row, as one number. The
+-- journal first asks the game's compare (ShoppingTooltip1/2) and, when that shows nothing,
+-- fills its own two tooltips about half a second later: this changes when it does.
+local function CompareFramesShown(lootRow)
+	local shownFlags, flagValue = 0, 1
+	for _, shoppingTooltip in ipairs(GameTooltip.shoppingTooltips or {}) do
+		if shoppingTooltip:IsShown() then shownFlags = shownFlags + flagValue end
+		flagValue = flagValue * 2
+	end
+	for _, frameName in ipairs(JOURNAL_COMPARE_TOOLTIP_NAMES) do
+		local compareTooltip = _G[frameName]
+		if compareTooltip and compareTooltip:IsShown() and compareTooltip:GetOwner() == lootRow then
+			shownFlags = shownFlags + flagValue
+		end
+		flagValue = flagValue * 2
+	end
+	return shownFlags
+end
 
 local function ShowSetFramesIfStillComparing(lootRow)
 	if JournalLootRow(GameTooltip) == lootRow and lootRow.fdjComparing == true then
 		SetComparer.ShowSetFrames(GameTooltip)
+		-- Already shown for this item: place them again beside the compare frames shown now
+		SetComparer.LayoutSetFrames(GameTooltip)
 	end
 end
 
@@ -58,17 +81,20 @@ end
 local function WatchJournalComparison(tooltip)
 	local lootRow = JournalLootRow(tooltip)
 	if not lootRow then
-		watchedLootRow, watchedComparing = nil, nil
+		watchedLootRow, watchedComparing, watchedCompareFrames = nil, nil, nil
 		return
 	end
 
 	local isComparing = lootRow.fdjComparing == true
-	if lootRow == watchedLootRow and isComparing == watchedComparing then return end
+	local compareFrames = isComparing and CompareFramesShown(lootRow) or 0
+	if lootRow == watchedLootRow and isComparing == watchedComparing and compareFrames == watchedCompareFrames then
+		return
+	end
 	local wasComparingThisRow = lootRow == watchedLootRow and watchedComparing
-	watchedLootRow, watchedComparing = lootRow, isComparing
+	watchedLootRow, watchedComparing, watchedCompareFrames = lootRow, isComparing, compareFrames
 
 	if isComparing then
-		-- Wait a frame: the journal positions its compare tooltips after setting the flag
+		-- Wait a frame: the journal positions its compare tooltips after showing them
 		if C_Timer and C_Timer.After then
 			C_Timer.After(0, function() ShowSetFramesIfStillComparing(lootRow) end)
 		else
@@ -83,7 +109,7 @@ end
 -- shows, its comparison state counts as new. With auto compare, hovering the same row
 -- again flags it as comparing before any OnUpdate, so no change would be seen otherwise.
 local function ForgetWatchedComparison()
-	watchedLootRow, watchedComparing = nil, nil
+	watchedLootRow, watchedComparing, watchedCompareFrames = nil, nil, nil
 end
 
 local isHooked = false

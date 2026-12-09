@@ -1453,5 +1453,53 @@ enterChestRowWithAutoCompare()
 check("68 and again on the next hover", #setTooltipFrames() == 1, describe(setTooltipFrames()))
 leaveChestRow()
 
+-- 69. The journal asks the default compare first; when that shows nothing it fills its own
+-- compare tooltip about half a second later, where the set frames already are
+reset()
+shiftDown = false
+equipped[5] = 100
+bags["0:3"] = 200
+sets = { { id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0, 3) } } }
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+local delayedRow = { item = { 300 } }
+journalHover(delayedRow, 300)
+journalCompare(delayedRow, false)
+runGameTooltipUpdate(); flushTimers()
+s = setTooltipFrames()
+check("69 set frame shown while the journal waits", #s == 1 and s[1]:GetLeft() == GameTooltip:GetRight(), describe(s))
+local bagReadsBeforeFallback = calls.SetBagItem
+journalCompare(delayedRow, true)
+runGameTooltipUpdate(); flushTimers()
+s = setTooltipFrames()
+check("69 moved right of the journal's compare tooltip once it shows",
+	#s == 1 and s[1]:GetLeft() == journalCompareTooltip1:GetRight(),
+	s[1] and (tostring(s[1]:GetLeft()) .. " vs " .. tostring(journalCompareTooltip1:GetRight())))
+check("69 moved, not rebuilt", calls.SetBagItem == bagReadsBeforeFallback, calls.SetBagItem - bagReadsBeforeFallback)
+for _ = 1, 5 do runGameTooltipUpdate(); flushTimers() end
+check("69 nothing more while the compare frames don't change", calls.SetBagItem == bagReadsBeforeFallback)
+delayedRow.fdjComparing = nil
+GameTooltip:Hide()
+journalCompareTooltip1:Hide()
+
+-- 70. The default compare shows for the journal row (the journal calls it itself), then the
+-- journal hides it and shows its own compare tooltip instead
+local gameCompareRow = { item = { 300 } }
+journalHover(gameCompareRow, 300)
+gameCompareRow.fdjComparing = true
+compareSide = "left"
+GameTooltip_ShowCompareItem(GameTooltip)
+runGameTooltipUpdate(); flushTimers()
+s = setTooltipFrames()
+check("70 set frame beside the default compare", #s == 1 and s[1]:GetRight() == ShoppingTooltip1:GetLeft(), describe(s))
+GameTooltip_HideShoppingTooltips(GameTooltip)
+journalCompare(gameCompareRow, true)
+runGameTooltipUpdate(); flushTimers()
+s = setTooltipFrames()
+check("70 set frame follows to the journal's compare tooltip",
+	#s == 1 and s[1]:GetLeft() == journalCompareTooltip1:GetRight(), describe(s))
+gameCompareRow.fdjComparing = nil
+GameTooltip:Hide()
+journalCompareTooltip1:Hide()
+
 io.write(("\n%d passed, %d failed\n"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

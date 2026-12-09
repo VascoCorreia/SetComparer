@@ -704,6 +704,17 @@ end
 SetComparer.ShowSetFrames = OnShowCompare
 SetComparer.HideSetFrames = HideAll
 
+-- Place the shown set frames again beside the compare frames now shown next to owner
+-- (the compare frames changed after the set frames were placed)
+function SetComparer.LayoutSetFrames(owner)
+	if not owner or owner ~= activeOwnerTooltip or isDisplayingNothing then return end
+	local shownTooltips = {}
+	for _, tooltip in ipairs(setTooltipPool) do
+		if tooltip:IsShown() then shownTooltips[#shownTooltips + 1] = tooltip end
+	end
+	if #shownTooltips > 0 then Layout(owner, shownTooltips) end
+end
+
 if GameTooltip_ShowCompareItem then
 	hooksecurefunc("GameTooltip_ShowCompareItem", OnShowCompare)
 elseif TooltipComparisonManager and TooltipComparisonManager.CompareItem then
