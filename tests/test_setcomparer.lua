@@ -1,5 +1,5 @@
 -- Mock WoW environment test harness for SetComparer.lua
--- Usage: lua test_setcomparer.lua SetComparer.lua SetBank.lua   (files in .toc order)
+-- Usage: lua test_setcomparer.lua SetComparer.lua DungeonJournal.lua SetBank.lua Options.lua   (files in .toc order)
 assert(arg[1], "pass addon file paths in .toc order")
 
 -- Mock API
@@ -75,6 +75,7 @@ function FrameMT:IsEnabled() return self.enabled ~= false end
 function FrameMT:ToggleClick() self.checked = not self.checked; self.scripts.OnClick(self) end
 -- tooltip methods
 function FrameMT:SetOwner(o) self.owner = o end
+function FrameMT:GetOwner() return self.owner end
 function FrameMT:ClearLines() self.lines = {}; self.lineColors = {}; self.content = nil end
 function FrameMT:AddLine(t, r, g, b)
 	table.insert(self.lines, t)
@@ -302,6 +303,9 @@ function hooksecurefunc(a, b, c)
 		a[b] = function(...) local r = { orig(...) }; c(...); return table.unpack(r) end
 	end
 end
+
+-- ForeverDungeonJournal is installed and loaded (DungeonJournal.lua hooks GameTooltip)
+C_AddOns = { IsAddOnLoaded = function(addonName) return addonName == "ForeverDungeonJournal" end }
 
 -- Load addon
 local created = {}
@@ -1301,6 +1305,153 @@ sets = {}
 SC.SetSetCompared(1, false)
 fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
 check("60 all sets deleted: nothing unticked left", next(SetComparerCharDB.hiddenSets) == nil)
+
+-- 61. ForeverDungeonJournal loot rows: set frames follow the journal's own comparison
+local journalCompareTooltip1 = CreateFrame("GameTooltip", "ForeverDungeonJournalCompareTooltip1", UIParent)
+local journalCompareTooltip2 = CreateFrame("GameTooltip", "ForeverDungeonJournalCompareTooltip2", UIParent)
+local function runGameTooltipUpdate()
+	for _, hook in ipairs(GameTooltip.hooks.OnUpdate or {}) do hook(GameTooltip) end
+end
+-- The journal shows the loot item in GameTooltip, owned by the loot row
+local function journalHover(lootRow, itemID)
+	journalCompareTooltip1:Hide(); journalCompareTooltip2:Hide()
+	GameTooltip.itemLink = link(itemID)
+	GameTooltip.itemName = "Item " .. itemID
+	GameTooltip:SetOwner(lootRow)
+	GameTooltip:Show()
+	lootRow.fdjComparing = nil
+end
+-- What the journal does when its comparison turns on: flag the row, and show its own
+-- compare tooltip (only when something is equipped) to the right of GameTooltip
+local function journalCompare(lootRow, showsCompareTooltip)
+	lootRow.fdjComparing = true
+	if showsCompareTooltip then
+		journalCompareTooltip1:SetOwner(lootRow)
+		journalCompareTooltip1:ClearAllPoints()
+		journalCompareTooltip1:SetPoint("TOPLEFT", GameTooltip, "TOPRIGHT")
+		journalCompareTooltip1:Show()
+	end
+end
+
+reset()
+equipped[5] = 100
+bags["0:3"] = 200
+sets = { { id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0, 3) } } }
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+local lootRow = { item = { 300 } }
+journalHover(lootRow, 300)
+runGameTooltipUpdate(); flushTimers()
+check("61 no set frames before the journal compares", #setTooltipFrames() == 0, describe(setTooltipFrames()))
+lootRow.fdjComparing = false
+runGameTooltipUpdate(); flushTimers()
+check("61 no set frames while the journal isn't comparing", #setTooltipFrames() == 0)
+journalCompare(lootRow, true)
+runGameTooltipUpdate()
+check("61 waits a frame for the journal's layout", #setTooltipFrames() == 0)
+flushTimers()
+s = setTooltipFrames()
+check("61 set frame shown when the journal compares",
+	#s == 1 and s[1].setComparerHeader.text.text == "Set: Tank" and s[1].content == "bag:0:3", describe(s))
+check("61 chained right of the journal's compare tooltip", s[1] and s[1]:GetLeft() == journalCompareTooltip1:GetRight(),
+	s[1] and (tostring(s[1]:GetLeft()) .. " vs " .. tostring(journalCompareTooltip1:GetRight())))
+local bagReadsBefore = calls.SetBagItem
+for _ = 1, 5 do runGameTooltipUpdate(); flushTimers() end
+check("61 no rebuild while the state doesn't change", calls.SetBagItem == bagReadsBefore, calls.SetBagItem - bagReadsBefore)
+
+-- 62. Shift released: the journal stops comparing, the set frames go
+shiftDown = false
+lootRow.fdjComparing = false
+journalCompareTooltip1:Hide()
+fire("MODIFIER_STATE_CHANGED")
+runGameTooltipUpdate(); flushTimers()
+check("62 set frames hidden when the journal stops comparing", #setTooltipFrames() == 0, describe(setTooltipFrames()))
+
+-- 63. The journal's auto compare keeps the comparison open without Shift
+journalCompare(lootRow, true)
+runGameTooltipUpdate(); flushTimers()
+check("63 set frame shown with auto compare", #setTooltipFrames() == 1)
+fire("MODIFIER_STATE_CHANGED")
+check("63 modifier change doesn't hide while the journal compares", #setTooltipFrames() == 1)
+GameTooltip_HideShoppingTooltips(GameTooltip)
+check("63 default compare hiding doesn't hide while the journal compares", #setTooltipFrames() == 1)
+
+-- 64. Leaving the row: the journal hides GameTooltip
+lootRow.fdjComparing = nil
+GameTooltip:Hide()
+journalCompareTooltip1:Hide()
+check("64 set frames hidden on leaving the row", #setTooltipFrames() == 0)
+
+-- 65. Empty slot: the journal shows no compare tooltip, the set frames sit beside GameTooltip
+reset()
+bags["0:3"] = 200
+sets = { { id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0, 3) } } }
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+local emptySlotRow = { item = { 300 } }
+journalHover(emptySlotRow, 300)
+journalCompare(emptySlotRow, false)
+runGameTooltipUpdate(); flushTimers()
+s = setTooltipFrames()
+check("65 set frame shown with an empty slot", #s == 1, describe(s))
+check("65 anchored right of GameTooltip", s[1] and s[1]:GetLeft() == GameTooltip:GetRight())
+
+-- 66. Moving to another row that compares rebuilds for the new item
+equipped[11] = 500
+bags["1:7"] = 502
+sets = { { id = 1, name = "Tank", ids = { [11] = 502 }, locs = { [11] = LOC_BAG(1, 7) } } }
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+GameTooltip:Hide()
+local ringRow = { item = { 600 } }
+journalHover(ringRow, 600)
+journalCompare(ringRow, true)
+runGameTooltipUpdate(); flushTimers()
+s = setTooltipFrames()
+check("66 new row's set frame shown", #s == 1 and s[1].content == "bag:1:7", describe(s))
+
+-- 67. Tooltips not owned by a journal loot row are left to the default compare hook
+reset()
+equipped[5] = 100
+bags["0:3"] = 200
+sets = { { id = 1, name = "Tank", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0, 3) } } }
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+journalCompareTooltip1:Hide()
+GameTooltip:SetOwner(UIParent)
+hover(300)
+runGameTooltipUpdate(); flushTimers()
+s = setTooltipFrames()
+check("67 default compare still works", #s == 1 and s[1]:GetRight() == ShoppingTooltip1:GetLeft(), describe(s))
+shiftDown = false
+fire("MODIFIER_STATE_CHANGED")
+check("67 modifier release still hides outside the journal", #setTooltipFrames() == 0)
+
+-- 68. Auto compare, leaving the row and hovering the same row again: the journal flags the
+-- row as comparing inside its OnEnter, before GameTooltip's first OnUpdate
+reset()
+shiftDown = false
+equipped[5] = 100
+bags["0:3"] = 200
+sets = { { id = 1, name = "DPS", ids = { [5] = 200 }, locs = { [5] = LOC_BAG(0, 3) } } }
+fire("EQUIPMENT_SETS_CHANGED"); flushTimers()
+local chestRow = { item = { 300 } }
+local function enterChestRowWithAutoCompare()
+	journalHover(chestRow, 300)
+	journalCompare(chestRow, true)
+	runGameTooltipUpdate(); flushTimers()
+end
+local function leaveChestRow()
+	chestRow.fdjComparing = nil
+	GameTooltip:Hide()
+	journalCompareTooltip1:Hide()
+end
+enterChestRowWithAutoCompare()
+check("68 first hover shows the set frame", #setTooltipFrames() == 1, describe(setTooltipFrames()))
+leaveChestRow()
+check("68 leaving hides the set frame", #setTooltipFrames() == 0)
+enterChestRowWithAutoCompare()
+check("68 hovering the same row again shows the set frame", #setTooltipFrames() == 1, describe(setTooltipFrames()))
+leaveChestRow()
+enterChestRowWithAutoCompare()
+check("68 and again on the next hover", #setTooltipFrames() == 1, describe(setTooltipFrames()))
+leaveChestRow()
 
 io.write(("\n%d passed, %d failed\n"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

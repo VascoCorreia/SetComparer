@@ -28,6 +28,10 @@ A set frame for an item you can't reach right now (for example, it's in the bank
 
 Items the addon has never seen show the base item with **(item never seen - base stats shown)**.
 
+## DungeonJournal
+
+The set frames also appear in the loot lists of the DungeonJournal addon (ForeverDungeonJournal). They follow that addon's comparison: hold Shift on a loot item, or turn on its auto compare option. They sit next to DungeonJournal's own comparison frames.
+
 ## Equipment Manager buttons
 
 Each set row has two icons, just left of the green "equipped" checkmark:

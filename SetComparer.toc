@@ -5,7 +5,9 @@
 ## Version: 1.0.1
 ## SavedVariables: SetComparerDB
 ## SavedVariablesPerCharacter: SetComparerCharDB
+## OptionalDeps: ForeverDungeonJournal
 
 SetComparer.lua
+DungeonJournal.lua
 SetBank.lua
 Options.lua
