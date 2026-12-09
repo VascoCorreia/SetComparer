@@ -2,6 +2,8 @@
 
 When you shift-hover an item, SetComparer adds a comparison frame for each of your saved Equipment Manager sets. It also puts buttons on each set in the Equipment Manager to move that set's items between your bags and the bank.
 
+**Now has integration with DungeonJournal!**
+
 ## Slash commands
 
 | Command | What it does |
@@ -27,10 +29,6 @@ New sets you save later start ticked.
 A set frame for an item you can't reach right now (for example, it's in the bank and the bank is closed) still shows your exact copy, with its enchant and random suffix, once the addon has seen that item. Equipping it, having it in your bags, or opening the bank once is enough. These frames don't show durability, and they say "Binds when picked up" instead of "Soulbound".
 
 Items the addon has never seen show the base item with **(item never seen - base stats shown)**.
-
-## DungeonJournal
-
-The set frames also appear in the loot lists of the DungeonJournal addon (ForeverDungeonJournal). They follow that addon's comparison: hold Shift on a loot item, or turn on its auto compare option. They sit next to DungeonJournal's own comparison frames.
 
 ## Equipment Manager buttons
 
